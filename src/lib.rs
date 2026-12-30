@@ -91,7 +91,7 @@ impl OSM {
         }
     }
 
-    pub fn resolve_reference<'a>(&self, reference: &UnresolvedReference) -> Reference {
+    pub fn resolve_reference(&self, reference: &UnresolvedReference) -> Reference<'_> {
         match *reference {
             UnresolvedReference::Node(id) => self.nodes
                 .get(&id)
@@ -149,13 +149,13 @@ impl FromStr for ElementType {
 }
 
 fn parse_element_data<R: Read>(parser: &mut EventReader<R>) -> Result<ElementData, Error> {
-    let element = try!(parser.next());
+    let element = parser.next()?;
     match element {
         XmlEvent::EndDocument => Ok(ElementData::EndOfDocument),
         XmlEvent::StartElement {
             name, attributes, ..
         } => {
-            let element_type = try!(ElementType::from_str(&name.local_name));
+            let element_type = ElementType::from_str(&name.local_name)?;
 
             match element_type {
                 ElementType::Bounds => parse_bounds(&attributes),
@@ -173,15 +173,15 @@ fn parse_relation<R: Read>(
     parser: &mut EventReader<R>,
     attrs: &Vec<OwnedAttribute>,
 ) -> Result<ElementData, Error> {
-    let id = try!(find_attribute("id", attrs).map_err(Error::MalformedRelation));
+    let id = find_attribute("id", attrs).map_err(Error::MalformedRelation)?;
 
     let mut members = Vec::new();
     let mut tags = Vec::new();
 
     loop {
-        match try!(parser.next()) {
+        match parser.next()? {
             XmlEvent::EndElement { name } => {
-                let element_type = try!(ElementType::from_str(&name.local_name));
+                let element_type = ElementType::from_str(&name.local_name)?;
 
                 match element_type {
                     ElementType::Relation => {
@@ -197,24 +197,19 @@ fn parse_relation<R: Read>(
             XmlEvent::StartElement {
                 name, attributes, ..
             } => {
-                let element_type = try!(ElementType::from_str(&name.local_name));
+                let element_type = ElementType::from_str(&name.local_name)?;
 
                 match element_type {
                     ElementType::Tag => if let Ok(tag) = parse_tag(&attributes) {
                         tags.push(tag);
                     },
                     ElementType::Member => {
-                        let el_type = try!(
-                            find_attribute_uncasted("type", &attributes)
-                                .map_err(Error::MalformedRelation)
-                        );
-                        let el_ref = try!(
-                            find_attribute("ref", &attributes).map_err(Error::MalformedRelation)
-                        );
-                        let el_role = try!(
-                            find_attribute_uncasted("role", &attributes)
-                                .map_err(Error::MalformedRelation)
-                        );
+                        let el_type = find_attribute_uncasted("type", &attributes)
+                            .map_err(Error::MalformedRelation)?;
+                        let el_ref =
+                            find_attribute("ref", &attributes).map_err(Error::MalformedRelation)?;
+                        let el_role = find_attribute_uncasted("role", &attributes)
+                            .map_err(Error::MalformedRelation)?;
 
                         let el = match el_type.to_lowercase().as_ref() {
                             "node" => Member::Node(UnresolvedReference::Node(el_ref), el_role),
@@ -245,15 +240,15 @@ fn parse_way<R: Read>(
     parser: &mut EventReader<R>,
     attrs: &Vec<OwnedAttribute>,
 ) -> Result<ElementData, Error> {
-    let id = try!(find_attribute("id", attrs).map_err(Error::MalformedWay));
+    let id = find_attribute("id", attrs).map_err(Error::MalformedWay)?;
 
     let mut node_refs = Vec::new();
     let mut tags = Vec::new();
 
     loop {
-        match try!(parser.next()) {
+        match parser.next()? {
             XmlEvent::EndElement { name } => {
-                let element_type = try!(ElementType::from_str(&name.local_name));
+                let element_type = ElementType::from_str(&name.local_name)?;
 
                 match element_type {
                     ElementType::Way => return Ok(ElementData::Way(id, node_refs, tags)),
@@ -263,7 +258,7 @@ fn parse_way<R: Read>(
             XmlEvent::StartElement {
                 name, attributes, ..
             } => {
-                let element_type = try!(ElementType::from_str(&name.local_name));
+                let element_type = ElementType::from_str(&name.local_name)?;
 
                 match element_type {
                     ElementType::Tag => if let Ok(tag) = parse_tag(&attributes) {
@@ -271,7 +266,7 @@ fn parse_way<R: Read>(
                     },
                     ElementType::NodeRef => {
                         let node_ref =
-                            try!(find_attribute("ref", &attributes).map_err(Error::MalformedWay));
+                            find_attribute("ref", &attributes).map_err(Error::MalformedWay)?;
                         node_refs.push(UnresolvedReference::Node(node_ref));
                     }
                     ElementType::Bounds |
@@ -292,16 +287,16 @@ fn parse_node<R: Read>(
     parser: &mut EventReader<R>,
     attrs: &Vec<OwnedAttribute>,
 ) -> Result<ElementData, Error> {
-    let id = try!(find_attribute("id", attrs).map_err(Error::MalformedNode));
-    let lat = try!(find_attribute("lat", attrs).map_err(Error::MalformedNode));
-    let lon = try!(find_attribute("lon", attrs).map_err(Error::MalformedNode));
+    let id = find_attribute("id", attrs).map_err(Error::MalformedNode)?;
+    let lat = find_attribute("lat", attrs).map_err(Error::MalformedNode)?;
+    let lon = find_attribute("lon", attrs).map_err(Error::MalformedNode)?;
 
     let mut tags = Vec::new();
 
     loop {
-        match try!(parser.next()) {
+        match parser.next()? {
             XmlEvent::EndElement { name } => {
-                let element_type = try!(ElementType::from_str(&name.local_name));
+                let element_type = ElementType::from_str(&name.local_name)?;
 
                 match element_type {
                     ElementType::Node => return Ok(ElementData::Node(id, lat, lon, tags)),
@@ -311,7 +306,7 @@ fn parse_node<R: Read>(
             XmlEvent::StartElement {
                 name, attributes, ..
             } => {
-                let element_type = try!(ElementType::from_str(&name.local_name));
+                let element_type = ElementType::from_str(&name.local_name)?;
 
                 match element_type {
                     ElementType::Tag => if let Ok(tag) = parse_tag(&attributes) {
@@ -333,27 +328,27 @@ fn parse_node<R: Read>(
 }
 
 fn parse_tag(attributes: &Vec<OwnedAttribute>) -> Result<Tag, Error> {
-    let key = try!(find_attribute_uncasted("k", attributes).map_err(Error::MalformedTag));
-    let val = try!(find_attribute_uncasted("v", attributes).map_err(Error::MalformedTag));
+    let key = find_attribute_uncasted("k", attributes).map_err(Error::MalformedTag)?;
+    let val = find_attribute_uncasted("v", attributes).map_err(Error::MalformedTag)?;
     Ok(Tag { key: key, val: val })
 }
 
 fn parse_bounds(attrs: &Vec<OwnedAttribute>) -> Result<ElementData, Error> {
-    let minlat = try!(find_attribute("minlat", attrs).map_err(Error::BoundsMissing));
-    let minlon = try!(find_attribute("minlon", attrs).map_err(Error::BoundsMissing));
-    let maxlat = try!(find_attribute("maxlat", attrs).map_err(Error::BoundsMissing));
-    let maxlon = try!(find_attribute("maxlon", attrs).map_err(Error::BoundsMissing));
+    let minlat = find_attribute("minlat", attrs).map_err(Error::BoundsMissing)?;
+    let minlon = find_attribute("minlon", attrs).map_err(Error::BoundsMissing)?;
+    let maxlat = find_attribute("maxlat", attrs).map_err(Error::BoundsMissing)?;
+    let maxlon = find_attribute("maxlon", attrs).map_err(Error::BoundsMissing)?;
 
     Ok(ElementData::Bounds(minlat, minlon, maxlat, maxlon))
 }
 
 fn find_attribute<T>(name: &str, attrs: &Vec<OwnedAttribute>) -> Result<T, ErrorReason>
 where
-    ErrorReason: From<<T as std::str::FromStr>::Err>,
+    ErrorReason: From<<T as FromStr>::Err>,
     T: FromStr,
 {
-    let val_raw = try!(find_attribute_uncasted(name, attrs));
-    let val = try!(val_raw.parse::<T>());
+    let val_raw = find_attribute_uncasted(name, attrs)?;
+    let val = val_raw.parse::<T>()?;
     Ok(val)
 }
 
