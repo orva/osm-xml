@@ -2,6 +2,7 @@
 name = "osm-xml"
 version = "0.6.2"
 authors = ["Iivari Äikäs <iivari.aikas@gmail.com>"]
+edition = "2015"
 
 description = "OSM xml parser for Rust"
 homepage = "https://github.com/orva/osm-xml"
@@ -15,5 +16,5 @@ keywords = [
 license = "MIT"
 
 [dependencies]
-xml-rs = "0.7"
+xml-rs = "0.8.29"
 fnv = "1.0.6"
